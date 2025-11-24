@@ -1,5 +1,5 @@
 from Domain.interfaces import IObservateur
 
 class ObservateurConsole(IObservateur):
-    def notifier(self, evenement: str, donnees: dict):
-        print(f"[EVENT] {evenement} -> {donnees}")
+    def notifier(self, event: str, data: dict):
+        print(f"[EVENT] {event} -> {data}")
