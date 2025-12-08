@@ -1,91 +1,87 @@
-# Services/gestion_inventaire.py
-# Logique métier : gestion des conteneurs, opérations, alertes (sans observer et SANS singleton)
+# Services/Gestion_inventaire.py
+import json
+import os
 
-from Domain.Conteneur import Conteneur
-from Infrastructure.Stockage_json import StockageJSON
-from Domain.Factory import Fabrique
-from Services.Validation import valider_quantite
+class Conteneur:
+    def __init__(self, nom):
+        self.nom = nom
+        self.objets = {}
+
+    def ajouter(self, obj, quantite=1):
+        if obj.id in self.objets:
+            self.objets[obj.id].quantite += quantite
+        else:
+            self.objets[obj.id] = obj
+            obj.quantite = quantite
+
+    def get_tous(self):
+        return list(self.objets.values())
+
+    def retirer(self, obj_id, quantite):
+        if obj_id in self.objets:
+            if self.objets[obj_id].quantite >= quantite:
+                self.objets[obj_id].quantite -= quantite
+                if self.objets[obj_id].quantite == 0:
+                    del self.objets[obj_id]
+                return True
+        return False
 
 class GestionInventaire:
-    """Gestionnaire simple, non-singleton."""
     def __init__(self):
-        self.conteneurs: dict[str, Conteneur] = {}
-        self.fabrique = Fabrique()
-        self.stockage = StockageJSON()
-        # seuils d'alerte simples par objet id (facultatif)
-        self.seuils: dict[str, int] = {}
+        # dictionnaire conteneur_name -> Conteneur
+        self.conteneurs = {}
 
-    def creer_conteneur(self, nom: str) -> Conteneur:
-        cont = Conteneur(nom)
-        self.conteneurs[nom] = cont
-        return cont
+    # --- Conteneurs ---
+    def creer_conteneur(self, nom):
+        if nom in self.conteneurs:
+            raise ValueError(f"Le conteneur '{nom}' existe déjà.")
+        self.conteneurs[nom] = Conteneur(nom)
+        return self.conteneurs[nom]
 
-    def obtenir_conteneur(self, nom: str):
+    def obtenir_conteneur(self, nom):
         return self.conteneurs.get(nom)
 
-    def ajouter_objet(self, nom_conteneur: str, type_obj: str, nom: str,
-                      rarete: str = "commun", quantite: int = 1, meta=None):
-        q = valider_quantite(quantite)
-        cont = self.conteneurs.get(nom_conteneur)
-        if not cont:
-            cont = self.creer_conteneur(nom_conteneur)
-        o = self.fabrique.creer(type_obj, nom, rarete, q, meta)
-        cont.ajouter(o, q)
-        return o
+    def lister_conteneurs(self):
+        return list(self.conteneurs.keys())
 
-    def retirer_objet(self, nom_conteneur: str, objet_id: str, quantite: int = 1) -> bool:
-        q = valider_quantite(quantite)
-        cont = self.conteneurs.get(nom_conteneur)
-        if not cont:
-            return False
-        return cont.retirer(objet_id, q)
+    def supprimer_conteneur(self, nom):
+        if nom in self.conteneurs:
+            del self.conteneurs[nom]
+        else:
+            raise KeyError(f"Le conteneur '{nom}' n'existe pas.")
 
-    def transferer(self, source: str, destination: str, objet_id: str, quantite: int = 1) -> bool:
-        q = valider_quantite(quantite)
-        cont_src = self.conteneurs.get(source)
-        cont_dst = self.conteneurs.get(destination)
-        if not cont_src or not cont_dst:
-            return False
-        if objet_id not in cont_src.objets:
-            return False
-        o = cont_src.objets[objet_id]
-        if o.quantite < q:
-            return False
+    # --- Gestion objets ---
+    def ajouter_objet(self, conteneur_nom, obj, quantite=1):
+        """Ajoute un objet dans un conteneur existant ou le crée."""
+        cont = self.obtenir_conteneur(conteneur_nom)
+        if cont is None:
+            cont = self.creer_conteneur(conteneur_nom)
+        cont.ajouter(obj, quantite)
 
-        cont_src.retirer(objet_id, q)
-
-        # recréer une instance identique via la fabrique
-        od = o.to_dict()
-        od["quantite"] = q
-        o_replique = self.fabrique.creer_depuis_dict(od)
-        cont_dst.ajouter(o_replique, q)
-        return True
-
-    def sauvegarder(self, nom_conteneur: str):
-        cont = self.conteneurs.get(nom_conteneur)
-        if not cont:
-            raise ValueError("Conteneur introuvable")
-        self.stockage.sauvegarder_conteneur(cont)
-
-    def charger(self):
-        cont = self.stockage.charger_conteneur(fabrique=self.fabrique)
+    def retirer_objet(self, conteneur_nom, obj_id, quantite):
+        cont = self.obtenir_conteneur(conteneur_nom)
         if cont:
-            self.conteneurs[cont.nom] = cont
-            return cont
-        return None
+            return cont.retirer(obj_id, quantite)
+        return False
 
-    def definir_seuil(self, objet_id: str, seuil: int):
-        self.seuils[objet_id] = int(seuil)
-
-    def verifier_alertes(self):
-        """Retourne liste de messages d'alerte selon seuils."""
-        alertes = []
-        for cont in self.conteneurs.values():
-            for o in cont.get_tous():
-                s = self.seuils.get(o.id)
-                if s is not None and o.quantite <= s:
-                    alertes.append(
-                        f"Alerte: {o.nom} dans {cont.nom} atteint le seuil "
-                        f"({o.quantite} ≤ {s})"
-                    )
-        return alertes
+    # --- Sauvegarde / Chargement (via StockageJSON) ---
+    def sauvegarder_tout(self):
+        """Sauvegarde tous les conteneurs dans Stockage.json (temps réel)."""
+        from Infrastructure.Stockage_json import StockageJSON
+        stockage = StockageJSON("Stockage.json")
+        stockage.sauvegarder_tous(self)
+    
+    def charger_tout(self):
+        """Charge tous les conteneurs depuis Stockage.json."""
+        from Infrastructure.Stockage_json import StockageJSON
+        stockage = StockageJSON("Stockage.json")
+        stockage.charger_tous(self)
+    
+    # Méthodes compatibles (peuvent être appelées mais font juste un sauvegarder_tout)
+    def sauvegarder(self, conteneur_nom=None):
+        """Pour compatibilité, sauvegarde tous les conteneurs."""
+        self.sauvegarder_tout()
+    
+    def charger(self, conteneur_nom=None):
+        """Pour compatibilité, charge tous les conteneurs."""
+        self.charger_tout()
