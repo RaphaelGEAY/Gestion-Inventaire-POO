@@ -1,0 +1,38 @@
+{
+  "nom": "Coffre",
+  "objets": [
+    {
+      "classe": "Armure",
+      "id": "78781df8-ebe3-451e-ac52-86895dcdf2de",
+      "nom": "Bouclier",
+      "rarete": "commun",
+      "quantite": 1,
+      "meta": {
+        "resistances": {
+          "physique": 3,
+          "explosion": 1
+        }
+      }
+    },
+    {
+      "classe": "Outil",
+      "id": "e181109b-b4c1-41a9-b5d9-17f109221ce1",
+      "nom": "Pioche",
+      "rarete": "commun",
+      "quantite": 1,
+      "meta": {
+        "degats": 5
+      }
+    },
+    {
+      "classe": "Ornement",
+      "id": "5932ead8-6d6a-478a-8d1e-ccf60c2cdb51",
+      "nom": "Totem",
+      "rarete": "epique",
+      "quantite": 1,
+      "meta": {
+        "description": "Totem ancien"
+      }
+    }
+  ]
+}

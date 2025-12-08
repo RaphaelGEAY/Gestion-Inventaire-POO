@@ -1,13 +1,11 @@
 # App.py
-# Interface graphique Tkinter adaptée : modèles (casque, plastron, bouclier, epee, hache, pioche,
-# amulette, totem, bois, métal, flèches) + Inventaire / Coffre
-
-import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
-
+# Interface Tkinter — sauvegarde auto, choix quantité & rareté, panneau de décoration (sélection requise)
 from Services.Gestion_inventaire import GestionInventaire
 from Domain.Decorator import EnchantementDegats, EnchantementResistance
 from Domain.Factory import Fabrique
+
+import tkinter as tk
+from tkinter import ttk, messagebox
 
 # -----------------------------
 # Initialisation métier
@@ -15,23 +13,45 @@ from Domain.Factory import Fabrique
 gi = GestionInventaire()
 fab = Fabrique()
 
-# créer conteneurs de base (si déjà existants, la méthode les retourne/réutilise)
+# créer conteneurs de base
 gi.creer_conteneur("Inventaire")
 gi.creer_conteneur("Coffre")
 
+# mapping lisible -> modèle passé à la fabrique
+MODELE_MAP = {
+    "Casque": "casque",
+    "Plastron": "plastron",
+    "Bouclier": "bouclier",
+    "Épée": "epee",
+    "Hache": "hache",
+    "Pioche": "pioche",
+    "Amulette": "amulette",
+    "Totem": "totem",
+    "Bois": "bois",
+    "Métal": "metal",
+    "Flèches": "fleches",
+}
+
+SOUSTYPES = {
+    "Armure": ["Casque", "Plastron", "Bouclier"],
+    "Outil": ["Épée", "Hache", "Pioche"],
+    "Ornement": ["Amulette", "Totem"],
+    "Ressource": ["Bois", "Métal"],
+    "Projectile": ["Flèches"],
+}
+
+# enchantements proposés selon le type sélectionné
+ENCHANTEMENTS = {
+    "Armure": ["Resistance Feu", "Resistance Explosion", "Resistance Foudre"],
+    "Outil": ["Bout Enflammé", "Foudre"],
+}
+
+# raretés disponibles
+RARETES = ["commun", "rare", "epique", "legendary"]
+
+# Remplissage par défaut (démo)
 def remplir_objets_defaut():
-    """Ajoute les objets demandés dans Inventaire et Coffre via la fabrique."""
-    # Inventaire
-    cont_inv = gi.obtenir_conteneur("Inventaire")
-    if cont_inv is None:
-        cont_inv = gi.creer_conteneur("Inventaire")
-
-    cont_coffre = gi.obtenir_conteneur("Coffre")
-    if cont_coffre is None:
-        cont_coffre = gi.creer_conteneur("Coffre")
-
-    # items inventaire (modele, quantite, emplacement)
-    items_inventaire = [
+    items = [
         ("casque", 1, "Inventaire"),
         ("plastron", 1, "Inventaire"),
         ("epee", 1, "Inventaire"),
@@ -40,247 +60,343 @@ def remplir_objets_defaut():
         ("bois", 50, "Inventaire"),
         ("metal", 30, "Inventaire"),
         ("fleches", 100, "Inventaire"),
-    ]
-    items_coffre = [
         ("bouclier", 1, "Coffre"),
         ("pioche", 1, "Coffre"),
         ("totem", 1, "Coffre"),
     ]
-
-    for modele, quantite, emplacement in items_inventaire + items_coffre:
-        obj = fab.creer_par_modele(modele, quantite)
+    for modele, q, emplacement in items:
+        obj = fab.creer_par_modele(modele, q)
         cont = gi.obtenir_conteneur(emplacement)
         if cont is None:
             cont = gi.creer_conteneur(emplacement)
         cont.ajouter(obj, obj.quantite)
+    # sauvegarde initiale (silencieuse)
+    try:
+        gi.sauvegarder("Inventaire")
+        gi.sauvegarder("Coffre")
+    except Exception:
+        pass
 
-# remplir au démarrage
 remplir_objets_defaut()
 
 # -----------------------------
-# UI : logique
+# Utilitaires métier / UI
 # -----------------------------
-
 def obtenir_conteneur_selectionne() -> str:
-    """Renvoie le nom du conteneur actuellement sélectionné."""
     return cont_var.get()
 
-def rafraichir_liste():
-    lst.delete(0, tk.END)
-    nom = obtenir_conteneur_selectionne()
-    cont = gi.obtenir_conteneur(nom)
+def sauvegarde_auto(nom_conteneur: str):
+    """Sauvegarde automatique du conteneur passé (silencieuse)."""
+    try:
+        gi.sauvegarder(nom_conteneur)
+    except Exception as e:
+        # on affiche juste un avertissement non bloquant si la sauvegarde échoue (log console)
+        print("Sauvegarde automatique impossible :", e)
+
+def rafraichir_tableau():
+    """Rafraîchit le Treeview sans toucher à la sélection si possible."""
+    # mémoriser sélection
+    sel = None
+    try:
+        sel = tree.selection()[0]
+    except Exception:
+        sel = None
+
+    # vider et remplir
+    for it in tree.get_children():
+        tree.delete(it)
+    cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
     if cont is None:
         return
     for o in cont.get_tous():
-        lst.insert(
-            tk.END,
-            f"{o.id} | {o.nom} x{o.quantite} ({o.__class__.__name__}) - meta:{o.meta}"
-        )
+        meta_str = str(getattr(o, "meta", ""))
+        rarete = getattr(o, "rarete", "")
+        classe = o.__class__.__name__
+        tree.insert("", "end", iid=o.id, values=(o.nom, o.quantite, classe, rarete, meta_str))
 
-def ajouter_modele(modele: str):
-    """Ajoute un modèle via la fabrique dans le conteneur sélectionné.
-    Demande la quantité si le modèle est une ressource/projectile."""
+    # restaurer sélection si possible
+    if sel and tree.exists(sel):
+        tree.selection_set(sel)
+
+def maj_soustypes():
+    t = type_var.get()
+    list_s = SOUSTYPES.get(t, [])
+    sous_combo['values'] = list_s
+    if list_s:
+        sous_combo.set(list_s[0])
+    else:
+        sous_combo.set("")
+
+def maj_enchantements():
+    t = type_var.get()
+    opts = ENCHANTEMENTS.get(t, [])
+    if opts:
+        enchant_combo['values'] = opts
+        enchant_combo.set(opts[0])
+        enchant_combo.configure(state="readonly")
+    else:
+        enchant_combo.set("")
+        enchant_combo.configure(state="disabled")
+
+def appliquer_ajout():
+    """Ajoute un objet via la fabrique en utilisant type/sous/quantité/rareté choisis."""
+    sous = sous_type_var.get()
+    if not sous:
+        messagebox.showwarning("Erreur", "Choisis un sous-type avant d'ajouter.")
+        return
+    modele = MODELE_MAP.get(sous)
+    if modele is None:
+        messagebox.showerror("Erreur", "Modèle non connu.")
+        return
+    try:
+        q = int(entry_qte.get())
+        if q <= 0:
+            raise ValueError
+    except Exception:
+        messagebox.showerror("Quantité invalide", "Indique une quantité entière positive.")
+        return
+    rarete = rarete_var.get() or "commun"
     nom_conteneur = obtenir_conteneur_selectionne()
     cont = gi.obtenir_conteneur(nom_conteneur)
     if cont is None:
         cont = gi.creer_conteneur(nom_conteneur)
-
-    # demander une quantité pour ressources / projectiles, sinon par défaut 1
-    q_default = 1
-    if modele.lower() in ("bois", "metal", "fleches", "flèches", "fleche"):
-        q = simpledialog.askinteger("Quantité", f"Quantité de {modele} à ajouter", parent=root, minvalue=1, initialvalue=10)
-        if q is None:
-            return
-        q = int(q)
-    else:
-        q = simpledialog.askinteger("Quantité", f"Quantité de {modele} à ajouter", parent=root, minvalue=1, initialvalue=1)
-        if q is None:
-            return
-        q = int(q)
-
+    # on crée via la fabrique puis on ajuste la rareté dans meta si nécessaire
     obj = fab.creer_par_modele(modele, q)
+    # forcer la rareté demandée
+    if hasattr(obj, "rarete"):
+        obj.rarete = rarete
+    else:
+        obj.meta["rarete"] = rarete
     cont.ajouter(obj, obj.quantite)
-    rafraichir_liste()
+    rafraichir_tableau()
+    sauvegarde_auto(nom_conteneur)
 
-def action_retirer():
-    sel = lst.curselection()
+def appliquer_retrait():
+    sel = tree.selection()
     if not sel:
+        messagebox.showinfo("Aucune sélection", "Sélectionne un objet dans le tableau.")
         return
-    ligne = lst.get(sel[0])
-    objet_id = ligne.split("|")[0].strip()
+    objet_id = sel[0]
     try:
-        q = simpledialog.askinteger("Retirer", "Quantité à retirer", parent=root, minvalue=1, initialvalue=1)
-        if q is None:
-            return
-    except:
+        q = int(entry_qte.get())
+        if q <= 0:
+            raise ValueError
+    except Exception:
+        messagebox.showerror("Quantité invalide", "Indique une quantité entière positive.")
         return
-    ok = gi.retirer_objet(obtenir_conteneur_selectionne(), objet_id, q)
+    nom_conteneur = obtenir_conteneur_selectionne()
+    ok = gi.retirer_objet(nom_conteneur, objet_id, q)
     if not ok:
-        messagebox.showerror("Erreur", "Impossible de retirer")
-    rafraichir_liste()
-
-def action_decorer_degats():
-    cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
-    if cont is None:
-        return
-    sel = lst.curselection()
-    if not sel:
-        return
-    ligne = lst.get(sel[0])
-    objet_id = ligne.split("|")[0].strip()
-    o = cont.objets.get(objet_id)
-    if o is None:
-        messagebox.showerror("Erreur", "Objet introuvable")
-        return
-    bonus = simpledialog.askinteger("Bonus dégâts", "Valeur bonus dégâts", parent=root, minvalue=1, initialvalue=1)
-    if not bonus:
-        return
-    deco = EnchantementDegats(o, bonus)
-    cont.objets[objet_id] = deco
-    rafraichir_liste()
-
-def action_decorer_resistance():
-    cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
-    if cont is None:
-        return
-    sel = lst.curselection()
-    if not sel:
-        return
-    ligne = lst.get(sel[0])
-    objet_id = ligne.split("|")[0].strip()
-    o = cont.objets.get(objet_id)
-    if o is None:
-        messagebox.showerror("Erreur", "Objet introuvable")
-        return
-    type_r = simpledialog.askstring("Type résistance", "Type (ex: feu, explosion)", parent=root)
-    if not type_r:
-        return
-    val = simpledialog.askinteger("Valeur", "Valeur résistance", parent=root, minvalue=1, initialvalue=1)
-    if not val:
-        return
-    deco = EnchantementResistance(o, type_r, val)
-    cont.objets[objet_id] = deco
-    rafraichir_liste()
-
-def action_transferer():
-    """Transfère la quantité choisie de l'objet sélectionné vers l'autre conteneur."""
-    src = obtenir_conteneur_selectionne()
-    dst = "Coffre" if src == "Inventaire" else "Inventaire"
-    cont_src = gi.obtenir_conteneur(src)
-    cont_dst = gi.obtenir_conteneur(dst)
-    if cont_src is None or cont_dst is None:
-        messagebox.showerror("Erreur", "Conteneur introuvable")
-        return
-    sel = lst.curselection()
-    if not sel:
-        return
-    ligne = lst.get(sel[0])
-    objet_id = ligne.split("|")[0].strip()
-
-    try:
-        q = simpledialog.askinteger("Transférer", f"Quantité à transférer vers {dst}", parent=root, minvalue=1, initialvalue=1)
-        if q is None:
-            return
-    except:
-        return
-
-    ok = gi.transferer(src, dst, objet_id, q)
-    if not ok:
-        messagebox.showerror("Erreur", "Transfert impossible")
-    rafraichir_liste()
-
-def action_sauvegarder():
-    try:
-        gi.sauvegarder(obtenir_conteneur_selectionne())
-        messagebox.showinfo("Sauvegarde", "Sauvegarde effectuée")
-    except Exception as e:
-        messagebox.showerror("Erreur sauvegarde", str(e))
-
-def action_charger():
-    cont = gi.charger()
-    if cont:
-        messagebox.showinfo("Chargement", f"Conteneur chargé: {cont.nom}")
-    else:
-        messagebox.showinfo("Chargement", "Pas de fichier trouvé")
-    rafraichir_liste()
-
-def action_alertes():
-    a = gi.verifier_alertes()
-    if not a:
-        messagebox.showinfo("Alertes", "Aucune alerte")
-    else:
-        messagebox.showwarning("Alertes", "\n".join(a))
+        messagebox.showerror("Erreur", "Impossible de retirer (vérifie la quantité).")
+    rafraichir_tableau()
+    sauvegarde_auto(nom_conteneur)
 
 # -----------------------------
-# UI : construction
+# (fonction de transfert supprimée)
+# -----------------------------
+
+# -----------------------------
+# Panneau décoration (sélection requise)
+# -----------------------------
+def maj_panneau_decoration(event=None):
+    """Met à jour l'état du panneau décoration selon la sélection dans le tableau."""
+    sel = tree.selection()
+    if not sel:
+        label_deco_info.config(text="Sélectionne d'abord un objet dans le tableau.")
+        btn_appliquer_deco.configure(state="disabled")
+        # synchroniser enchantements pour le type courant
+        maj_enchantements()
+        return
+    objet_id = sel[0]
+    cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
+    if cont is None:
+        label_deco_info.config(text="Conteneur introuvable.")
+        btn_appliquer_deco.configure(state="disabled")
+        return
+    o = cont.objets.get(objet_id)
+    if o is None:
+        label_deco_info.config(text="Objet introuvable.")
+        btn_appliquer_deco.configure(state="disabled")
+        return
+    # afficher info objet et activer déco si le type courant le permet
+    label_deco_info.config(text=f"Objet sélectionné : {o.nom} ({o.__class__.__name__})")
+    # activer/désactiver en fonction du type sélectionné
+    t = type_var.get()
+    if t in ENCHANTEMENTS:
+        btn_appliquer_deco.configure(state="normal")
+    else:
+        btn_appliquer_deco.configure(state="disabled")
+
+def appliquer_decoration():
+    """Applique l'enchantement choisi sur l'objet sélectionné."""
+    sel = tree.selection()
+    if not sel:
+        messagebox.showinfo("Aucune sélection", "Sélectionne un objet dans le tableau.")
+        return
+    objet_id = sel[0]
+    cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
+    if cont is None:
+        messagebox.showerror("Erreur", "Conteneur introuvable.")
+        return
+    o = cont.objets.get(objet_id)
+    if o is None:
+        messagebox.showerror("Erreur", "Objet introuvable.")
+        return
+    enchant = enchant_var.get()
+    if not enchant:
+        messagebox.showerror("Erreur", "Choisis un enchantement.")
+        return
+    try:
+        valeur = int(entry_qte.get())
+        if valeur <= 0:
+            raise ValueError
+    except Exception:
+        messagebox.showerror("Valeur invalide", "Indique un entier positif dans Quantité pour la valeur de l'enchantement.")
+        return
+    t = type_var.get()
+    # Appliquer selon la logique demandée :
+    if t == "Armure":
+        # transformations des noms d'enchantement en type + valeur
+        # ex: "Resistance Feu" -> type_res="feu"
+        if enchant.lower().startswith("resistance"):
+            parts = enchant.split()
+            type_res = parts[-1].lower()
+        else:
+            type_res = enchant.lower()
+        cont.objets[objet_id] = EnchantementResistance(o, type_res, valeur)
+    elif t == "Outil":
+        # "Bout Enflammé" ou "Foudre" => bonus dégâts (on stocke le nom en meta et applique degats)
+        cont.objets[objet_id] = EnchantementDegats(o, valeur)
+        # ajouter meta explicite pour savoir quel enchantement (nom) a été appliqué
+        cont.objets[objet_id].meta.setdefault("enchantements", []).append({"nom": enchant, "valeur": valeur})
+    else:
+        messagebox.showinfo("Non supporté", "Ce type d'objet ne supporte pas d'enchantement.")
+        return
+    rafraichir_tableau()
+    sauvegarde_auto(obtenir_conteneur_selectionne())
+
+# -----------------------------
+# Construction interface
 # -----------------------------
 root = tk.Tk()
-root.title("Système de Gestion d'Inventaire - Démo")
+root.title("Gestion d'Inventaire - Sauvegarde Auto & Décoration")
 
-# Top frame : sélection conteneur + quick add modèles
+# Top frame : conteneur / type / sous-type / rareté / quantité / ajout
 frm_top = ttk.Frame(root, padding=8)
 frm_top.pack(fill=tk.X)
 
-ttk.Label(frm_top, text="Conteneur :").grid(column=0, row=0, sticky=tk.W)
+ttk.Label(frm_top, text="Conteneur").grid(column=0, row=0, sticky=tk.W)
 cont_var = tk.StringVar(value="Inventaire")
-ttk.Combobox(frm_top, textvariable=cont_var, values=["Inventaire", "Coffre"], state="readonly", width=15).grid(column=1, row=0, padx=6)
+cont_combo = ttk.Combobox(frm_top, textvariable=cont_var, values=["Inventaire", "Coffre"], state="readonly", width=14)
+cont_combo.grid(column=1, row=0, padx=6)
+cont_combo.bind("<<ComboboxSelected>>", lambda e: rafraichir_tableau())
 
-# Quick-add boutons (ligne 1)
-btn_frame1 = ttk.Frame(frm_top)
-btn_frame1.grid(column=0, row=1, columnspan=4, pady=6, sticky=tk.W)
+ttk.Label(frm_top, text="Type").grid(column=2, row=0, sticky=tk.W, padx=(12,0))
+type_var = tk.StringVar(value="Armure")
+type_combo = ttk.Combobox(frm_top, textvariable=type_var, values=list(SOUSTYPES.keys()), state="readonly", width=14)
+type_combo.grid(column=3, row=0, padx=6)
+type_combo.bind("<<ComboboxSelected>>", lambda e: (maj_soustypes(), maj_enchantements()))
 
-ttk.Label(btn_frame1, text="Ajout rapide :").grid(column=0, row=0, padx=(0,8))
-# ligne d'objets équipement / ornement
-ttk.Button(btn_frame1, text="Casque", command=lambda: ajouter_modele("casque")).grid(column=1, row=0, padx=2)
-ttk.Button(btn_frame1, text="Plastron", command=lambda: ajouter_modele("plastron")).grid(column=2, row=0, padx=2)
-ttk.Button(btn_frame1, text="Bouclier", command=lambda: ajouter_modele("bouclier")).grid(column=3, row=0, padx=2)
-ttk.Button(btn_frame1, text="Épée", command=lambda: ajouter_modele("epee")).grid(column=4, row=0, padx=2)
-ttk.Button(btn_frame1, text="Hache", command=lambda: ajouter_modele("hache")).grid(column=5, row=0, padx=2)
-ttk.Button(btn_frame1, text="Pioche", command=lambda: ajouter_modele("pioche")).grid(column=6, row=0, padx=2)
-ttk.Button(btn_frame1, text="Amulette", command=lambda: ajouter_modele("amulette")).grid(column=7, row=0, padx=2)
-ttk.Button(btn_frame1, text="Totem", command=lambda: ajouter_modele("totem")).grid(column=8, row=0, padx=2)
+ttk.Label(frm_top, text="Sous-type").grid(column=4, row=0, sticky=tk.W, padx=(12,0))
+sous_type_var = tk.StringVar()
+sous_combo = ttk.Combobox(frm_top, textvariable=sous_type_var, values=[], state="readonly", width=14)
+sous_combo.grid(column=5, row=0, padx=6)
 
-# ligne de ressources
-btn_frame2 = ttk.Frame(frm_top)
-btn_frame2.grid(column=0, row=2, columnspan=4, pady=4, sticky=tk.W)
-ttk.Button(btn_frame2, text="Bois", command=lambda: ajouter_modele("bois")).grid(column=1, row=0, padx=2)
-ttk.Button(btn_frame2, text="Métal", command=lambda: ajouter_modele("metal")).grid(column=2, row=0, padx=2)
-ttk.Button(btn_frame2, text="Flèches", command=lambda: ajouter_modele("fleches")).grid(column=3, row=0, padx=2)
+ttk.Label(frm_top, text="Rareté").grid(column=6, row=0, sticky=tk.W, padx=(12,0))
+rarete_var = tk.StringVar(value="commun")
+rarete_combo = ttk.Combobox(frm_top, textvariable=rarete_var, values=RARETES, state="readonly", width=12)
+rarete_combo.grid(column=7, row=0, padx=6)
 
-# Middle frame : liste
+ttk.Label(frm_top, text="Quantité / Valeur").grid(column=0, row=1, sticky=tk.W, pady=(8,0))
+entry_qte = ttk.Entry(frm_top, width=8)
+entry_qte.insert(0, "1")
+entry_qte.grid(column=1, row=1, sticky=tk.W, pady=(8,0))
+
+btn_ajouter = ttk.Button(frm_top, text="Ajouter", command=appliquer_ajout)
+btn_ajouter.grid(column=3, row=1, padx=6, pady=(8,0), sticky=tk.W)
+btn_retirer = ttk.Button(frm_top, text="Retirer", command=appliquer_retrait)
+btn_retirer.grid(column=4, row=1, padx=6, pady=(8,0), sticky=tk.W)
+# bouton transfert retiré comme demandé
+
+# Middle frame : Treeview
 frm_mid = ttk.Frame(root, padding=8)
 frm_mid.pack(fill=tk.BOTH, expand=True)
 
-lst = tk.Listbox(frm_mid, width=120, height=18)
-lst.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-scroll = ttk.Scrollbar(frm_mid, orient=tk.VERTICAL, command=lst.yview)
+cols = ("nom", "quantite", "classe", "rarete", "meta")
+tree = ttk.Treeview(frm_mid, columns=cols, show="headings", selectmode="browse")
+tree.heading("nom", text="Nom")
+tree.heading("quantite", text="Quantité")
+tree.heading("classe", text="Classe")
+tree.heading("rarete", text="Rareté")
+tree.heading("meta", text="Meta")
+tree.column("nom", width=220)
+tree.column("quantite", width=80, anchor=tk.CENTER)
+tree.column("classe", width=120, anchor=tk.CENTER)
+tree.column("rarete", width=100, anchor=tk.CENTER)
+tree.column("meta", width=320)
+tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+scroll = ttk.Scrollbar(frm_mid, orient=tk.VERTICAL, command=tree.yview)
+tree.configure(yscrollcommand=scroll.set)
 scroll.pack(side=tk.RIGHT, fill=tk.Y)
-lst.config(yscrollcommand=scroll.set)
 
-# Bottom frame : actions
-frm_bot = ttk.Frame(root, padding=8)
-frm_bot.pack(fill=tk.X)
+# Right frame : panneau décoration (sélection requise)
+frm_right = ttk.Frame(root, padding=8)
+frm_right.pack(fill=tk.Y, side=tk.RIGHT)
 
-ttk.Button(frm_bot, text="Retirer", command=action_retirer).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Transférer → autre", command=action_transferer).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Décorer +Dégâts", command=action_decorer_degats).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Décorer +Résistance", command=action_decorer_resistance).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Sauvegarder", command=action_sauvegarder).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Charger", command=action_charger).pack(side=tk.LEFT, padx=4)
-ttk.Button(frm_bot, text="Voir alertes", command=action_alertes).pack(side=tk.LEFT, padx=4)
+ttk.Label(frm_right, text="Panneau Décoration", font=("Segoe UI", 10, "bold")).pack(anchor=tk.W, pady=(0,6))
+label_deco_info = ttk.Label(frm_right, text="Sélectionne un objet dans le tableau.")
+label_deco_info.pack(anchor=tk.W, pady=(0,8))
 
-# Rafraîchir quand on change de conteneur
-def on_change_conteneur(event=None):
-    rafraichir_liste()
+ttk.Label(frm_right, text="Enchantement").pack(anchor=tk.W)
+enchant_var = tk.StringVar()
+enchant_combo = ttk.Combobox(frm_right, textvariable=enchant_var, values=[], state="disabled", width=20)
+enchant_combo.pack(anchor=tk.W, pady=4)
 
-cont_combobox = None
-# lier la mise à jour au combobox
-for widget in frm_top.winfo_children():
-    if isinstance(widget, ttk.Combobox):
-        cont_combobox = widget
-        widget.bind("<<ComboboxSelected>>", on_change_conteneur)
-        break
+# le combobox d'enchantement est synchronisé avec la combobox principale via maj_enchantements()
+enchant_combo.configure(state="disabled")  # initialement désactivé
 
-# initial refresh
-rafraichir_liste()
+ttk.Label(frm_right, text="Valeur (entier)").pack(anchor=tk.W, pady=(8,0))
+entry_deco_val = ttk.Entry(frm_right, width=10)
+entry_deco_val.insert(0, "1")
+entry_deco_val.pack(anchor=tk.W, pady=4)
+
+btn_appliquer_deco = ttk.Button(frm_right, text="Appliquer décoration", command=appliquer_decoration)
+btn_appliquer_deco.pack(anchor=tk.W, pady=8)
+btn_appliquer_deco.configure(state="disabled")
+
+# sauvegarde rapide (bouton en bas droit)
+ttk.Button(frm_right, text="Sauvegarder visible", command=lambda: (sauvegarde_auto(obtenir_conteneur_selectionne()), messagebox.showinfo("Sauvegarde", "Enregistré."))).pack(anchor=tk.W, pady=(20,4))
+# bouton 'Charger' retiré pour éviter erreurs (sauvegarde auto gère tout)
+
+# liaisons et initialisation UI
+# synchroniser le combobox d'enchantement du panneau droit avec la sélection de type
+def sync_enchant_combo():
+    # remplit le combobox du panneau droit selon le type sélectionné
+    t = type_var.get()
+    opts = ENCHANTEMENTS.get(t, [])
+    enchant_combo['values'] = opts
+    if opts:
+        enchant_combo.set(opts[0])
+        enchant_combo.configure(state="readonly")
+    else:
+        enchant_combo.set("")
+        enchant_combo.configure(state="disabled")
+    # aussi synchroniser l'autre combobox de la ligne top si tu veux
+    maj_enchantements()
+
+# bind pour changements
+type_combo.bind("<<ComboboxSelected>>", lambda e: (maj_soustypes(), sync_enchant_combo()))
+sous_combo.bind("<<ComboboxSelected>>", lambda e: None)
+cont_combo.bind("<<ComboboxSelected>>", lambda e: rafraichir_tableau())
+# IMPORTANT : on n'appelle plus rafraichir_tableau() sur la sélection, sinon on perd la sélection
+tree.bind("<<TreeviewSelect>>", lambda e: maj_panneau_decoration(e))
+# rendre le panneau droit utilisable : attacher enchant_combo à enchant_var pour la fonction applique
+enchant_combo.configure(textvariable=enchant_var)
+
+# initialisation
+maj_soustypes()
+sync_enchant_combo()
+rafraichir_tableau()
+
 root.mainloop()
