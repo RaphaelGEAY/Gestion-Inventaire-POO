@@ -1,6 +1,3 @@
-# Domain/conteneur.py
-# Inventaire / Coffre : conteneurs d'objets
-
 from typing import Dict
 from .Objet import Objet
 
@@ -39,16 +36,3 @@ class Conteneur:
             "nom": self.nom,
             "objets": [o.to_dict() for o in self.objets.values()]
         }
-
-    @classmethod
-    def from_dict(cls, d: dict, fabrique=None):
-        cont = cls(d.get("nom", "Conteneur"))
-        for od in d.get("objets", []):
-            if fabrique:
-                o = fabrique.creer_depuis_dict(od)
-            else:
-                # fallback basique : Objet générique
-                from .Objet import Objet
-                o = Objet.from_dict(od)
-            cont.ajouter(o, o.quantite)
-        return cont

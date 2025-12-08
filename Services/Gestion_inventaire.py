@@ -1,4 +1,3 @@
-# Services/Gestion_inventaire.py
 import json
 import os
 

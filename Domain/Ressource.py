@@ -1,6 +1,3 @@
-# Domain/ressource.py
-# Ressources et projectiles
-
 from .Objet import Objet
 
 class Ressource(Objet):

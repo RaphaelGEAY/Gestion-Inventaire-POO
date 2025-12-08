@@ -1,4 +1,3 @@
-# App.py
 from Services.Gestion_inventaire import GestionInventaire
 from Domain.Decorator import EnchantementDegats, EnchantementResistance
 from Domain.Factory import Fabrique

@@ -1,6 +1,3 @@
-# Domain/objet.py
-# Définition générique d'un objet/produit
-
 import uuid
 from typing import Dict, Any
 
@@ -22,11 +19,3 @@ class Objet:
             "quantite": self.quantite,
             "meta": self.meta,
         }
-
-    @classmethod
-    def from_dict(cls, d: Dict[str, Any]):
-        # Attention: la factory sera préférée pour recréer les bonnes sous-classes
-        return cls(d.get("id"), d["nom"], d.get("rarete", "commun"), d.get("quantite", 1), d.get("meta", {}))
-
-    def __repr__(self):
-        return f"<{self.__class__.__name__} {self.nom} x{self.quantite} ({self.rarete})>"

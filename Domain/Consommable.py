@@ -1,6 +1,3 @@
-# Domain/consommable.py
-# Consommables : potions, nourriture
-
 from .Objet import Objet
 
 class Consommable(Objet):

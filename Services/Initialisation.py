@@ -1,5 +1,3 @@
-# Services/Initialisation.py
-
 from Services.Gestion_inventaire import GestionInventaire
 from Domain.Factory import Fabrique
 

@@ -1,6 +1,3 @@
-# Infrastructure/stockage_json.py
-# Persistance centralisée dans un seul fichier JSON (Stockage.json)
-
 import json
 import os
 from typing import Dict, Any, List

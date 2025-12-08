@@ -1,4 +1,3 @@
-# Domain/factory.py  (ajouter/adapter dans ta classe Fabrique existante)
 from .Equipement import Armure, Outil, Ornement
 from .Consommable import Consommable
 from .Ressource import Ressource, Projectile
@@ -6,8 +5,6 @@ from .Objet import Objet
 from typing import Dict, Any
 
 class Fabrique:
-    # ... tes méthodes existantes ...
-
     def creer_par_modele(self, modele: str, quantite: int = 1) -> Objet:
         """
         Crée un objet standard à partir d'un identifiant de modèle.
@@ -37,5 +34,6 @@ class Fabrique:
             return Ressource(None, "Métal", "commun", quantite)
         if m in ("fleches", "flèches", "fleche"):
             return Projectile(None, "Flèches", "commun", quantite, vitesse=50)
+        
         # fallback générique
         return Objet(None, modele, "commun", quantite, meta={})

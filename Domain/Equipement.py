@@ -1,6 +1,3 @@
-# Domain/equipement.py
-# Equipements : Armure, Outil, Ornement
-
 from .Objet import Objet
 from typing import Dict, Any
 

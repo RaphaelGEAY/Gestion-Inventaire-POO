@@ -1,6 +1,3 @@
-# Domain/decorator.py
-# Decorator pattern : ajouter des propriétés (enchantements, promotions...)
-
 from .Objet import Objet
 from typing import Dict, Any
 
