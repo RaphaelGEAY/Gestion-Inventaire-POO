@@ -1,6 +1,3 @@
-import json
-import os
-
 class Conteneur:
     def __init__(self, nom):
         self.nom = nom
@@ -75,12 +72,3 @@ class GestionInventaire:
         from Infrastructure.Stockage_json import StockageJSON
         stockage = StockageJSON("Stockage.json")
         stockage.charger_tous(self)
-    
-    # Méthodes compatibles (peuvent être appelées mais font juste un sauvegarder_tout)
-    def sauvegarder(self, conteneur_nom=None):
-        """Pour compatibilité, sauvegarde tous les conteneurs."""
-        self.sauvegarder_tout()
-    
-    def charger(self, conteneur_nom=None):
-        """Pour compatibilité, charge tous les conteneurs."""
-        self.charger_tout()

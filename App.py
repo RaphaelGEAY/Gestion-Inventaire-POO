@@ -1,5 +1,6 @@
 from Services.Gestion_inventaire import GestionInventaire
-from Domain.Decorator import EnchantementDegats, EnchantementResistance
+from Services.Validation import valider_quantite
+from Domain.Decorator import EnchantementResistance, EnchantementDegats
 from Domain.Factory import Fabrique
 
 import tkinter as tk
@@ -25,10 +26,13 @@ MODELE_MAP = {
     "Pioche": "pioche",
     "Amulette": "amulette",
     "Totem": "totem",
+    "Pomme": "pomme",
+    "Potion": "potion",
     "Bois": "bois",
     "Métal": "metal",
     "Flèches": "fleches",
 }
+
 # inverse utile
 MODEL_TO_HUMAN = {v: k for k, v in MODELE_MAP.items()}
 
@@ -36,44 +40,25 @@ SOUSTYPES = {
     "Armure": ["Casque", "Plastron", "Bouclier"],
     "Outil": ["Épée", "Hache", "Pioche"],
     "Ornement": ["Amulette", "Totem"],
+    "Consommable": ["Pomme", "Potion"],
     "Ressource": ["Bois", "Métal"],
     "Projectile": ["Flèches"],
 }
 
 ENCHANTEMENTS = {
-    "Armure": ["Resistance Feu", "Resistance Explosion", "Resistance Foudre"],
-    "Outil": ["Bout Enflammé", "Foudre"],
+    "Armure": ["Resistance Feu", "Resistance Explosion", "Resistance à Hugo"],
+    "Outil": ["Bout Enflammé", "Foudre", "Puissance de la POO"],
 }
 
-RARETES = ["commun", "rare", "epique", "legendary"]
+RARETES = ["commun", "rare", "epique", "legendaire", "mythique"]
 
 # Initialisation avec chargement depuis Stockage.json ou remplissage par défaut
 from Infrastructure.Stockage_json import StockageJSON
 stockage = StockageJSON("Stockage.json")
 
 def initialiser_donnees():
-    """Charge les données depuis Stockage.json ou crée les données par défaut."""
+    """Charge les données depuis Stockage.json"""
     gi.charger_tout()
-    inv = gi.obtenir_conteneur("Inventaire")
-    if inv is None or len(inv.get_tous()) == 0:
-        items = [
-            ("casque", 1, "Inventaire"),
-            ("plastron", 1, "Inventaire"),
-            ("epee", 1, "Inventaire"),
-            ("hache", 1, "Inventaire"),
-            ("amulette", 1, "Inventaire"),
-            ("bois", 50, "Inventaire"),
-            ("metal", 30, "Inventaire"),
-            ("fleches", 100, "Inventaire"),
-            ("bouclier", 1, "Coffre"),
-            ("pioche", 1, "Coffre"),
-            ("totem", 1, "Coffre"),
-        ]
-        for modele, q, emplacement in items:
-            obj = fab.creer_par_modele(modele, q)
-            cont = gi.obtenir_conteneur(emplacement) or gi.creer_conteneur(emplacement)
-            cont.ajouter(obj, obj.quantite)
-        gi.sauvegarder_tout()
 
 initialiser_donnees()
 
@@ -99,7 +84,7 @@ def get_container_names():
 def obtenir_conteneur_selectionne() -> str:
     return cont_var.get()
 
-def sauvegarde_auto(nom_conteneur: str = ""):
+def sauvegarde_auto():
     """Sauvegarde en temps réel dans Stockage.json."""
     try:
         gi.sauvegarder_tout()
@@ -111,8 +96,8 @@ def sauvegarde_auto(nom_conteneur: str = ""):
 # UI : construction (layout + styles simples)
 # -----------------------------
 root = tk.Tk()
-root.title("Gestion d'Inventaire — Projet")
-root.geometry("1200x720")
+root.title("Gestionnaire d'inventaire")
+root.geometry("1200x700")
 
 style = ttk.Style()
 style.theme_use("clam")
@@ -215,14 +200,14 @@ scroll.pack(side=tk.RIGHT, fill=tk.Y)
 card_actions = ttk.Frame(mid_col)
 card_actions.pack(fill=tk.X, pady=(12,0))
 
-# --- Right: panneau décoration ---
+# --- Right: panneau Enchantements ---
 card_deco = ttk.Frame(right_col)
 card_deco.pack(fill=tk.Y)
 
-ttk.Label(card_deco, text="Panneau Décoration", style="Header.TLabel").pack(anchor=tk.W, pady=(0,8))
+ttk.Label(card_deco, text="Enchantements", style="Header.TLabel").pack(anchor=tk.W, pady=(0,8))
 label_deco_info = ttk.Label(card_deco, text="Sélectionne un objet dans le tableau.", style="Normal.TLabel")
 label_deco_info.pack(anchor=tk.W, pady=(0,8))
-label_deco_info.configure(wraplength=280)
+label_deco_info.configure(wraplength=200)
 
 ttk.Label(card_deco, text="Enchantement", style="Normal.TLabel").pack(anchor=tk.W)
 enchant_var = tk.StringVar()
@@ -300,23 +285,20 @@ def maj_enchantements():
 def appliquer_ajout():
     sous = sous_type_var.get()
     if not sous:
-        messagebox.showwarning("Erreur", "Choisis un sous-type avant d'ajouter.")
+        messagebox.showwarning("Erreur", "Choisissez un sous-type avant d'ajouter.")
         return
     modele = MODELE_MAP.get(sous)
     if modele is None:
         messagebox.showerror("Erreur", "Modèle non connu.")
         return
-    try:
-        q = int(entry_qte.get())
-        if q <= 0:
-            raise ValueError
-    except Exception:
-        messagebox.showerror("Quantité invalide", "Indique une quantité entière positive.")
+    q = int(entry_qte.get())
+    if not valider_quantite(q):
+        messagebox.showerror("Quantité invalide", "Indiquez une quantité entière positive.")
         return
     rarete = rarete_var.get() or "commun"
     nom_conteneur = obtenir_conteneur_selectionne()
     cont = gi.obtenir_conteneur(nom_conteneur) or gi.creer_conteneur(nom_conteneur)
-    obj = fab.creer_par_modele(modele, q)
+    obj = fab.creer_par_modele(modele, rarete, q)
     if hasattr(obj, "rarete"):
         obj.rarete = rarete
     else:
@@ -329,20 +311,17 @@ def appliquer_ajout():
 def appliquer_retrait():
     sel = tree.selection()
     if not sel:
-        messagebox.showinfo("Aucune sélection", "Sélectionne un objet dans le tableau.")
+        messagebox.showinfo("Aucune sélection", "Sélectionnez un objet dans le tableau.")
         return
     objet_id = sel[0]
-    try:
-        q = int(entry_qte.get())
-        if q <= 0:
-            raise ValueError
-    except Exception:
-        messagebox.showerror("Quantité invalide", "Indique une quantité entière positive.")
+    q = int(entry_qte.get())
+    if not valider_quantite(q):
+        messagebox.showerror("Quantité invalide", "Indiquez une quantité entière positive.")
         return
     nom_conteneur = obtenir_conteneur_selectionne()
     ok = gi.retirer_objet(nom_conteneur, objet_id, q)
     if not ok:
-        messagebox.showerror("Erreur", "Impossible de retirer (vérifie la quantité).")
+        messagebox.showerror("Erreur", "Impossible de retirer (vérifiez la quantité).")
     rafraichir_tableau()
     sauvegarde_auto()
     status_var.set(f"Retiré {q} de l'objet {objet_id} dans {nom_conteneur}")
@@ -409,7 +388,7 @@ def maj_panneau_decoration(event=None):
 def appliquer_decoration():
     sel = tree.selection()
     if not sel:
-        messagebox.showinfo("Aucune sélection", "Sélectionne un objet dans le tableau.")
+        messagebox.showinfo("Aucune sélection", "Sélectionnez un objet dans le tableau.")
         return
     objet_id = sel[0]
     cont = gi.obtenir_conteneur(obtenir_conteneur_selectionne())
@@ -422,14 +401,14 @@ def appliquer_decoration():
         return
     enchant = enchant_var.get()
     if not enchant:
-        messagebox.showerror("Erreur", "Choisis un enchantement.")
+        messagebox.showerror("Erreur", "Choisissez un enchantement.")
         return
     try:
         valeur = int(entry_deco_val.get())
         if valeur <= 0:
             raise ValueError
     except Exception:
-        messagebox.showerror("Valeur invalide", "Indique un entier positif pour la valeur.")
+        messagebox.showerror("Valeur invalide", "Indiquez un entier positif pour la valeur.")
         return
     detected_type = determiner_type_objet(o)
     if not detected_type:
@@ -447,8 +426,12 @@ def appliquer_decoration():
             type_res = enchant.lower()
         cont.objets[objet_id] = EnchantementResistance(o, type_res, valeur)
     elif detected_type == "Outil":
-        cont.objets[objet_id] = EnchantementDegats(o, valeur)
-        cont.objets[objet_id].meta.setdefault("enchantements", []).append({"nom": enchant, "valeur": valeur})
+        if enchant.lower().startswith("degats"):
+            parts = enchant.split()
+            type_res = parts[-1].lower()
+        else:
+            type_res = enchant.lower()
+        cont.objets[objet_id] = EnchantementDegats(o, type_res, valeur)
     else:
         messagebox.showinfo("Non supporté", "Ce type d'objet ne supporte pas d'enchantement.")
         return
@@ -468,8 +451,6 @@ def on_tree_double_click(event):
     if o is None:
         return
     messagebox.showinfo("Objet", f"Nom: {o.nom}\nQuantité: {o.quantite}\nClasse: {o.__class__.__name__}\nMeta: {getattr(o, 'meta', {})}")
-
-# la fonctionnalité de "sauvegarder visible" a été retirée (sauvegarde automatique utilisée)
 
 def creer_conteneur_prompt():
     def do_create():
@@ -496,7 +477,7 @@ def creer_conteneur_prompt():
 def supprimer_conteneur_prompt():
     name = obtenir_conteneur_selectionne()
     if not name:
-        messagebox.showwarning("Aucune sélection", "Sélectionne un conteneur.")
+        messagebox.showwarning("Aucune sélection", "Sélectionnez un conteneur.")
         return
     if messagebox.askyesno("Confirmer", f"Supprimer le conteneur '{name}' ?"):
         try:

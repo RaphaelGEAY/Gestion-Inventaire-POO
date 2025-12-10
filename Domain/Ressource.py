@@ -9,8 +9,3 @@ class Projectile(Ressource):
         super().__init__(id, nom, rarete, quantite, meta)
         self.vitesse = int(vitesse)
         self.meta.setdefault("vitesse", self.vitesse)
-
-    def to_dict(self):
-        d = super().to_dict()
-        d["meta"]["vitesse"] = self.vitesse
-        return d

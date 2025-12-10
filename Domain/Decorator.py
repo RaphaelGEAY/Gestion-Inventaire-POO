@@ -17,7 +17,6 @@ class ObjetDecorator(Objet):
         d["meta"] = merged_meta
         return d
 
-# Exemples d'enchantements spécifiques
 class EnchantementResistance(ObjetDecorator):
     def __init__(self, objet, type_resistance: str, valeur: int):
         ajout = {"resistances": {type_resistance: valeur}}
@@ -32,6 +31,14 @@ class EnchantementResistance(ObjetDecorator):
         super().__init__(objet, meta_supp)
 
 class EnchantementDegats(ObjetDecorator):
-    def __init__(self, objet, bonus_degats: int):
-        meta_supp = {"degats_bonus": int(bonus_degats)}
+    def __init__(self, objet, type_degats: str, valeur: int):
+        ajout = {"degats": {type_degats: valeur}}
+        # fusion si l'objet a déjà des dégats
+        meta_supp = {}
+        if "degats" in objet.meta:
+            meta_supp = dict(objet.meta)
+            meta_supp["degats"] = dict(objet.meta.get("degats", {}))
+            meta_supp["degats"].update(ajout["degats"])
+        else:
+            meta_supp = ajout
         super().__init__(objet, meta_supp)

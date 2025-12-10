@@ -6,9 +6,3 @@ class Consommable(Objet):
         self.effet = effet
         if effet:
             self.meta.setdefault("effet", effet)
-
-    def to_dict(self):
-        d = super().to_dict()
-        if self.effet:
-            d["meta"]["effet"] = self.effet
-        return d

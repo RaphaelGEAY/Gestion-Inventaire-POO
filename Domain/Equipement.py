@@ -18,10 +18,10 @@ class Armure(Equipement):
         return d
 
 class Outil(Equipement):
-    """Outil avec dégâts (int)"""
-    def __init__(self, id, nom, rarete, quantite=1, degats: int = 0, meta=None):
+    """Outil avec dégâts (dictionnaire : type->valeur)"""
+    def __init__(self, id, nom, rarete, quantite=1, degats: Dict[str, int] | None = None, meta=None):
         super().__init__(id, nom, rarete, quantite, meta)
-        self.degats = int(degats)
+        self.degats = degats or {}
         self.meta.setdefault("degats", self.degats)
 
     def to_dict(self):

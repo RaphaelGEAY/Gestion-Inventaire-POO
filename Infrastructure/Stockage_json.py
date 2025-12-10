@@ -1,7 +1,5 @@
 import json
 import os
-from typing import Dict, Any, List
-from pathlib import Path
 
 class StockageJSON:
     """Gère la sauvegarde/chargement de tous les conteneurs dans un seul fichier Stockage.json."""
